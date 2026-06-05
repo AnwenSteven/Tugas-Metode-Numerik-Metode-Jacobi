@@ -1,0 +1,445 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Kalkulator SPL - Iterasi Jacobi</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdn.plot.ly/plotly-2.24.1.min.js"></script>
+    <style>
+        /* Animasi Background (Pastel Bubbles / Lava Lamp) */
+        body {
+            background-color: #f8fafc;
+            overflow-x: hidden;
+            font-family: 'Inter', system-ui, -apple-system, sans-serif;
+            color: #1e293b;
+        }
+        
+        .bubble {
+            position: fixed;
+            border-radius: 50%;
+            filter: blur(80px);
+            z-index: -1;
+            opacity: 0.7;
+            animation: float 15s infinite ease-in-out alternate;
+        }
+
+        .bubble-1 {
+            width: 45vw; height: 45vw;
+            background: #FFDBFD; /* Pastel Pink */
+            top: -10%; left: -10%;
+        }
+
+        .bubble-2 {
+            width: 50vw; height: 50vw;
+            background: #C9BEFF; /* Pastel Purple */
+            bottom: -20%; right: -10%;
+            animation-delay: -5s;
+            animation-duration: 20s;
+        }
+
+        .bubble-3 {
+            width: 35vw; height: 35vw;
+            background: #8494FF; /* Pastel Blue */
+            top: 30%; left: 30%;
+            animation-delay: -10s;
+            animation-duration: 18s;
+        }
+
+        @keyframes float {
+            0% { transform: translate(0, 0) scale(1) rotate(0deg); }
+            50% { transform: translate(5vw, 10vh) scale(1.1) rotate(45deg); }
+            100% { transform: translate(-10vw, -5vh) scale(0.9) rotate(90deg); }
+        }
+
+        /* Glassmorphism Styles */
+        .glass-panel {
+            background: rgba(255, 255, 255, 0.4);
+            backdrop-filter: blur(16px);
+            -webkit-backdrop-filter: blur(16px);
+            border: 1px solid rgba(255, 255, 255, 0.6);
+            box-shadow: 0 10px 40px rgba(99, 103, 255, 0.1);
+            border-radius: 1.5rem;
+        }
+
+        .glass-input {
+            background: rgba(255, 255, 255, 0.5);
+            border: 1px solid rgba(255, 255, 255, 0.8);
+            color: #334155;
+            transition: all 0.3s ease;
+        }
+        
+        .glass-input:focus {
+            outline: none;
+            background: rgba(255, 255, 255, 0.8);
+            border-color: #8494FF;
+            box-shadow: 0 0 0 3px rgba(132, 148, 255, 0.3);
+        }
+
+        /* Custom Scrollbar untuk Tabel */
+        .table-container { max-height: 350px; overflow-y: auto; }
+        .table-container::-webkit-scrollbar { width: 8px; height: 8px; }
+        .table-container::-webkit-scrollbar-thumb { background: rgba(132, 148, 255, 0.5); border-radius: 4px; }
+    </style>
+</head>
+<body class="min-h-screen p-4 md:p-8 flex flex-col justify-between relative">
+
+    <div class="bubble bubble-1"></div>
+    <div class="bubble bubble-2"></div>
+    <div class="bubble bubble-3"></div>
+
+    <div class="max-w-7xl mx-auto w-full flex-grow">
+        <header class="text-center mb-8 glass-panel py-6 px-4">
+            <h1 class="text-3xl md:text-4xl font-extrabold tracking-tight text-indigo-900 mb-2">
+                Penyelesaian SPL - Metode Iterasi Jacobi
+            </h1>
+            <p class="text-indigo-700 font-medium">Visualisasi Konvergensi Matriks Diagonally Dominant</p>
+        </header>
+
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+            
+            <div class="lg:col-span-5 glass-panel p-6 h-fit">
+                <div class="flex justify-between items-center mb-5 border-b border-indigo-200/50 pb-3">
+                    <h2 class="text-xl font-bold text-indigo-900 flex items-center">
+                        <span class="bg-indigo-500 w-2 h-6 rounded-full mr-3"></span> Konfigurasi Matriks
+                    </h2>
+                    <div class="flex items-center space-x-2">
+                        <label class="text-sm font-semibold text-indigo-800">Ukuran (n):</label>
+                        <select id="matrixSize" class="glass-input rounded-lg px-2 py-1 text-sm font-bold text-indigo-900 cursor-pointer">
+                            <option value="2">2 × 2</option>
+                            <option value="3" selected>3 × 3</option>
+                            <option value="4">4 × 4</option>
+                            <option value="5">5 × 5</option>
+                        </select>
+                    </div>
+                </div>
+                
+                <div class="space-y-6">
+                    <div class="bg-white/30 p-4 rounded-xl border border-white/50">
+                        <div class="flex justify-between text-xs font-bold text-indigo-800 mb-2 uppercase tracking-wide">
+                            <span>Matriks Koefisien (A)</span>
+                            <span class="w-16 text-center">Konst (B)</span>
+                        </div>
+                        <div id="matrixGridContainer" class="space-y-2">
+                            </div>
+                    </div>
+
+                    <div class="bg-white/30 p-4 rounded-xl border border-white/50">
+                        <h3 class="text-xs font-bold text-indigo-800 mb-2 uppercase tracking-wide">Tebakan Awal (X₀)</h3>
+                        <div id="initialGuessContainer" class="flex gap-2">
+                            </div>
+                        <p class="text-[10px] text-indigo-600 mt-2">*Default bernilai 0 untuk kemudahan iterasi awal.</p>
+                    </div>
+
+                    <div class="grid grid-cols-2 gap-4">
+                        <div>
+                            <label class="block text-xs font-bold text-indigo-800 mb-1">Toleransi Error</label>
+                            <input type="number" id="tol" value="0.001" step="0.00001" class="w-full glass-input rounded-lg px-3 py-2 text-sm text-center font-mono">
+                        </div>
+                        <div>
+                            <label class="block text-xs font-bold text-indigo-800 mb-1">Maks. Iterasi</label>
+                            <input type="number" id="maxIter" value="50" class="w-full glass-input rounded-lg px-3 py-2 text-sm text-center font-mono">
+                        </div>
+                    </div>
+
+                    <button id="btnHitung" class="w-full bg-indigo-600 hover:bg-indigo-700 text-white font-bold py-3 px-4 rounded-xl transition-all shadow-lg hover:shadow-indigo-500/40">
+                        Jalankan Iterasi Jacobi
+                    </button>
+                </div>
+            </div>
+
+            <div class="lg:col-span-7 space-y-6">
+                
+                <div id="warningBox" class="hidden glass-panel p-4 border-red-300 bg-red-50/50">
+                    <div class="flex items-start">
+                        <span class="text-red-500 text-xl mr-3">⚠️</span>
+                        <div>
+                            <h4 class="font-bold text-red-700">Peringatan: Matriks Tidak Diagonally Dominant!</h4>
+                            <p class="text-sm text-red-600 mt-1">Metode iterasi Jacobi berisiko tinggi mengalami divergen (gagal menemukan solusi/error terus membesar) karena syarat dominan diagonal secara baris tidak terpenuhi. Perhitungan tetap dilanjutkan.</p>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+                    <div class="glass-panel p-5 relative overflow-hidden flex flex-col justify-center">
+                        <div class="absolute top-0 right-0 w-24 h-24 bg-indigo-400 rounded-bl-full opacity-10"></div>
+                        <h3 class="text-xs font-bold text-indigo-500 uppercase tracking-widest mb-3">Vektor Solusi Akhir (X)</h3>
+                        <div id="finalResultBox" class="space-y-1 font-mono text-lg font-bold text-indigo-900">
+                            <span class="text-slate-400 font-sans text-sm">Menunggu kalkulasi...</span>
+                        </div>
+                        <div class="mt-4 pt-3 border-t border-indigo-100">
+                            <span id="statusBadge" class="inline-block px-3 py-1 text-xs font-bold rounded-full bg-slate-200 text-slate-600">Status: Standby</span>
+                        </div>
+                    </div>
+
+                    <div class="glass-panel p-3">
+                        <div class="px-2 py-1 mb-1 flex justify-between items-center">
+                            <h3 class="font-bold text-sm text-indigo-900">Grafik Konvergensi Error</h3>
+                        </div>
+                        <div id="grafikArea" class="w-full h-48 rounded-lg overflow-hidden"></div>
+                    </div>
+                </div>
+
+                <div class="glass-panel overflow-hidden p-0">
+                    <div class="bg-indigo-900/80 text-white px-5 py-3 backdrop-blur-md">
+                        <h3 class="font-bold text-sm tracking-wide">Tabel Detail Iterasi</h3>
+                    </div>
+                    <div class="table-container bg-white/40">
+                        <table class="w-full text-sm text-left text-slate-700">
+                            <thead id="tableHead" class="text-xs text-indigo-900 uppercase bg-white/60 sticky top-0 shadow-sm backdrop-blur-md">
+                                </thead>
+                            <tbody id="tableBody" class="divide-y divide-indigo-100/50 font-mono text-xs">
+                                </tbody>
+                        </table>
+                    </div>
+                </div>
+
+            </div>
+        </div>
+    </div>
+
+    <footer class="mt-12 text-center text-indigo-800/60 text-sm font-semibold pb-4">
+        <p>Developed by Anwen S.A.C. — Teknik Informatika, Universitas Ma Chung</p>
+    </footer>
+
+    <script>
+        // DOM Elements
+        const matrixSizeSelect = document.getElementById('matrixSize');
+        const matrixGridContainer = document.getElementById('matrixGridContainer');
+        const initialGuessContainer = document.getElementById('initialGuessContainer');
+        const btnHitung = document.getElementById('btnHitung');
+        const warningBox = document.getElementById('warningBox');
+        
+        let currentSize = 3;
+
+        // Inisialisasi awal saat halaman dimuat
+        window.onload = () => {
+            generateGrid();
+            renderGrafikKosong();
+        };
+
+        // Event listener saat ukuran matriks diubah
+        matrixSizeSelect.addEventListener('change', (e) => {
+            currentSize = parseInt(e.target.value);
+            generateGrid();
+        });
+
+        // Fungsi membuat Grid Input Dinamis
+        function generateGrid() {
+            matrixGridContainer.innerHTML = '';
+            initialGuessContainer.innerHTML = '';
+
+            for (let i = 0; i < currentSize; i++) {
+                // Buat baris matriks A dan vektor B
+                let rowDiv = document.createElement('div');
+                rowDiv.className = 'flex gap-2 items-center';
+                
+                // Matriks A
+                let aGroup = document.createElement('div');
+                aGroup.className = 'flex gap-1 flex-grow';
+                for (let j = 0; j < currentSize; j++) {
+                    let defaultVal = (i === j) ? 4 : 1; // Sengaja buat dominan diagonal sebagai default aman
+                    aGroup.innerHTML += `<input type="number" id="a_${i}_${j}" value="${defaultVal}" step="any" class="w-full glass-input rounded p-1 text-center font-mono text-sm" placeholder="a${i+1}${j+1}">`;
+                }
+                
+                // Pembatas & Vektor B
+                rowDiv.appendChild(aGroup);
+                rowDiv.innerHTML += `<span class="text-indigo-400 font-bold mx-1">=</span>`;
+                rowDiv.innerHTML += `<input type="number" id="b_${i}" value="${(i+1)*5}" step="any" class="w-16 glass-input rounded p-1 text-center font-mono text-sm bg-indigo-50/50" placeholder="b${i+1}">`;
+                
+                matrixGridContainer.appendChild(rowDiv);
+
+                // Buat Vektor X0
+                initialGuessContainer.innerHTML += `<div class="flex-grow">
+                    <div class="text-[10px] text-center text-indigo-500 mb-0.5">X${i+1}</div>
+                    <input type="number" id="x0_${i}" value="0" step="any" class="w-full glass-input rounded p-1 text-center font-mono text-sm bg-white/60">
+                </div>`;
+            }
+        }
+
+        // Event Listener Tombol Hitung
+        btnHitung.addEventListener('click', hitungJacobi);
+
+        function hitungJacobi() {
+            // [BAGIAN INPUT] -> Pengambilan data matriks dan parameter dari UI.
+            let n = currentSize;
+            let A = [];
+            let B = [];
+            let X = []; // Menyimpan X_lama
+            let tol = parseFloat(document.getElementById('tol').value);
+            let maxIter = parseInt(document.getElementById('maxIter').value);
+
+            // Ekstraksi nilai A, B, dan X0
+            for (let i = 0; i < n; i++) {
+                A[i] = [];
+                for (let j = 0; j < n; j++) {
+                    A[i][j] = parseFloat(document.getElementById(`a_${i}_${j}`).value) || 0;
+                }
+                B[i] = parseFloat(document.getElementById(`b_${i}`).value) || 0;
+                X[i] = parseFloat(document.getElementById(`x0_${i}`).value) || 0;
+            }
+
+
+            // [PROSES PERHITUNGAN JACOBI] -> Logika utama iterasi Jacobi dan pengecekan dominan diagonal.
+            
+            // 1. Pengecekan Diagonally Dominant
+            let isDominant = true;
+            let strictInequalityCount = 0;
+
+            for (let i = 0; i < n; i++) {
+                let diagAbs = Math.abs(A[i][i]);
+                let sumRowAbs = 0;
+                for (let j = 0; j < n; j++) {
+                    if (i !== j) sumRowAbs += Math.abs(A[i][j]);
+                }
+                
+                if (diagAbs < sumRowAbs) {
+                    isDominant = false;
+                } else if (diagAbs > sumRowAbs) {
+                    strictInequalityCount++;
+                }
+                
+                // Mencegah pembagian dengan nol (Math Error)
+                if (A[i][i] === 0) {
+                    alert(`Elemen diagonal A[${i+1}][${i+1}] tidak boleh nol (0). Program dihentikan.`);
+                    return;
+                }
+            }
+            
+            if (isDominant && strictInequalityCount === 0) isDominant = false; // Setidaknya harus ada satu ketidaksamaan tegas (strict)
+
+            // Tampilkan/sembunyikan peringatan
+            if (!isDominant) {
+                warningBox.classList.remove('hidden');
+            } else {
+                warningBox.classList.add('hidden');
+            }
+
+            // 2. Iterasi Jacobi
+            let iterasiHistory = [];
+            let errorList = [];
+            let currentIter = 0;
+            let maxError = 100;
+            let konvergen = false;
+
+            // Simpan state iterasi ke-0 (Tebakan Awal)
+            iterasiHistory.push({ iter: 0, xVals: [...X], err: "-" });
+
+            while (currentIter < maxIter && maxError > tol) {
+                let X_new = new Array(n).fill(0);
+                maxError = 0;
+
+                // Hitung X_new berdasarkan X_lama
+                for (let i = 0; i < n; i++) {
+                    let sum = 0;
+                    for (let j = 0; j < n; j++) {
+                        if (i !== j) {
+                            sum += A[i][j] * X[j];
+                        }
+                    }
+                    X_new[i] = (B[i] - sum) / A[i][i];
+                    
+                    // Hitung error absolut maksimum (Chebyshev distance / L-inf norm)
+                    let currentErr = Math.abs(X_new[i] - X[i]);
+                    if (currentErr > maxError) {
+                        maxError = currentErr;
+                    }
+                }
+
+                currentIter++;
+                X = [...X_new]; // Update X_lama untuk iterasi berikutnya
+                
+                // Simpan riwayat
+                iterasiHistory.push({ iter: currentIter, xVals: [...X], err: maxError });
+                errorList.push(maxError);
+
+                if (maxError <= tol) {
+                    konvergen = true;
+                    break;
+                }
+            }
+
+
+            // [BAGIAN OUTPUT/VISUALISASI] -> Pembuatan tabel iterasi dan render grafik konvergensi menggunakan Plotly.
+            
+            // 1. Render Hasil Akhir ke UI
+            let finalResultBox = document.getElementById('finalResultBox');
+            finalResultBox.innerHTML = '';
+            for(let i=0; i<n; i++) {
+                finalResultBox.innerHTML += `<div>X<sub class="text-xs">${i+1}</sub> = <span class="text-indigo-600">${X[i].toFixed(6)}</span></div>`;
+            }
+
+            let statusBadge = document.getElementById('statusBadge');
+            if (konvergen) {
+                statusBadge.className = "inline-block px-3 py-1 text-xs font-bold rounded-full bg-emerald-100 text-emerald-700";
+                statusBadge.textContent = `Sukses: Konvergen di iterasi ke-${currentIter}`;
+            } else {
+                statusBadge.className = "inline-block px-3 py-1 text-xs font-bold rounded-full bg-amber-100 text-amber-700";
+                statusBadge.textContent = `Peringatan: Maks Iterasi (${maxIter}) tercapai`;
+            }
+
+            // 2. Render Header & Body Tabel
+            let tableHead = document.getElementById('tableHead');
+            let tableBody = document.getElementById('tableBody');
+            
+            let theadHTML = `<tr><th class="px-4 py-3 text-center">Iterasi</th>`;
+            for(let i=0; i<n; i++) theadHTML += `<th class="px-4 py-3">X${i+1}</th>`;
+            theadHTML += `<th class="px-4 py-3 text-right">Error (Max)</th></tr>`;
+            tableHead.innerHTML = theadHTML;
+
+            tableBody.innerHTML = '';
+            iterasiHistory.forEach(data => {
+                let row = `<tr class="hover:bg-indigo-50/40 transition-colors"><td class="px-4 py-2 text-center font-bold text-slate-500">${data.iter}</td>`;
+                data.xVals.forEach(val => {
+                    row += `<td class="px-4 py-2">${val.toFixed(6)}</td>`;
+                });
+                let errDisplay = typeof data.err === 'number' ? data.err.toExponential(4) : data.err;
+                row += `<td class="px-4 py-2 text-right text-rose-500 font-semibold">${errDisplay}</td></tr>`;
+                tableBody.innerHTML += row;
+            });
+
+            // 3. Render Grafik Konvergensi (Plotly)
+            let trace = {
+                x: Array.from({length: errorList.length}, (_, i) => i + 1),
+                y: errorList,
+                mode: 'lines+markers',
+                name: 'Error',
+                line: {color: '#8494FF', width: 2, shape: 'spline'},
+                marker: {color: '#6367FF', size: 6}
+            };
+
+            let layout = {
+                margin: { l: 45, r: 15, t: 10, b: 35 },
+                paper_bgcolor: 'transparent',
+                plot_bgcolor: 'transparent',
+                xaxis: { 
+                    title: {text: 'Nomor Iterasi', font: {size: 11, color: '#4f46e5'}}, 
+                    gridcolor: 'rgba(255,255,255,0.4)', zerolinecolor: 'rgba(255,255,255,0.6)',
+                    tickfont: {color: '#64748b'}
+                },
+                yaxis: { 
+                    title: {text: 'Error Absolut', font: {size: 11, color: '#4f46e5'}}, 
+                    type: 'log', // Skala Logaritmik sangat baik untuk melihat konvergensi error
+                    gridcolor: 'rgba(255,255,255,0.4)', zerolinecolor: 'rgba(255,255,255,0.6)',
+                    tickfont: {color: '#64748b'}
+                },
+                hovermode: 'closest'
+            };
+
+            Plotly.newPlot('grafikArea', [trace], layout, {responsive: true, displayModeBar: false});
+        }
+
+        // Fungsi render grafik kosong di awal
+        function renderGrafikKosong() {
+            let layout = {
+                margin: { l: 45, r: 15, t: 10, b: 35 },
+                paper_bgcolor: 'transparent', plot_bgcolor: 'transparent',
+                xaxis: { showgrid: false, zeroline: false, showticklabels: false },
+                yaxis: { showgrid: false, zeroline: false, showticklabels: false },
+                annotations: [{text: "Grafik akan muncul setelah kalkulasi", showarrow: false, font: {color: '#94a3b8'}}]
+            };
+            Plotly.newPlot('grafikArea', [], layout, {displayModeBar: false});
+        }
+    </script>
+</body>
+</html>
